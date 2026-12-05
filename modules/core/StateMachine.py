@@ -40,6 +40,7 @@ class StateMachine(object):
         if self.state:
             self.state.exit(self)
         self.state = self.states[state_name].enter(self)
+        return self.state
 
     def update(self):
         """Run the Update method of the current state. May trigger a state change."""

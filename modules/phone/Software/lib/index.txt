@@ -1,0 +1,5 @@
+LIB DIR ON BOARD REQUIRES:
+adafruit_register/*
+asyncio/*
+rbg1602/*
+adafruit_ticks.mpy

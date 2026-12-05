@@ -1,7 +1,7 @@
 import audiomp3
 import audiopwmio
 import keypad
-from StateMachine import StateMachine, State
+from core.StateMachine import StateMachine, State
 from Phonebook import Phonebook, dial, invalid
 
 try:
@@ -52,8 +52,6 @@ class InitState(State):
     def name(self):
         return "init"
 
-    def update(self, machine: PhoneHandler):
-        return machine.go_to_state("idle")
 
 class IdleState(State):
 

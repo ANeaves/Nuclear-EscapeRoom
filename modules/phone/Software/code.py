@@ -1,14 +1,21 @@
 """Main Phone Puzzle Code"""
+try:
+    from typing import Literal
+except ImportError:
+    pass
+
 import board
 import asyncio
 from digitalio import DigitalInOut, Direction, Pull
 import random
 
-from puzzle import Puzzle
+from core.puzzle import Puzzle
+from core.StateMachine import StateMachine
 from Phonebook import Phonebook
 import PhoneHandler
 from rgb1602 import Screen
 from busio import I2C
+
 
 
 # Puzzle Pins
@@ -30,13 +37,13 @@ select = [board.GP6, board.GP7, board.GP8, board.GP9, board.GP10]
 screen_scl = board.GP5
 screen_sda = board.GP4
 
-class PhonePuzzle(Puzzle):
+
+class PhonePuzzle(Puzzle, StateMachine):
 
     def __init__(self):
         """Initialise the Phone Puzzle Class"""
         # Setup base class
         super().__init__("phone", (led_green, led_red), submit)
-
         # Setup Phone state machine
         self.phone = PhoneHandler.PhoneHandler(enable, pulse, handset, audio)
 
@@ -59,13 +66,6 @@ class PhonePuzzle(Puzzle):
             selector.direction = Direction.OUTPUT
             selector.value = True
 
-        # Setup Async update loops
-        self.async_tasks.append(asyncio.create_task(self.monitor_phone()))
-
-    def run(self):
-        print("Starting Phone Main Run Loop")
-        return super().run()
-
     def gen_solution(self):
         print("Generating Solution")
         self.solution_code = 0
@@ -74,9 +74,9 @@ class PhonePuzzle(Puzzle):
             self.solution_code = select_number.code
         self.display_code = random.choice(select_number.network)
 
-
     def check_solution(self) -> bool:
         # Read the input from the dials
+        #TODO: Soldering on dial is fragile. add some sort of check that if a single dial reads 0 instead of target, it might be due to that, so pass anyway?
         print("Checking Phone Solution")
         read = 0
         for index, selector in enumerate(self.count_selectors):
@@ -90,7 +90,6 @@ class PhonePuzzle(Puzzle):
             count_vals = [not count.value for count in self.counters]
 
             true_pins = [i for i, x in enumerate(count_vals) if x]
-            print(f"{index}: {true_pins}")
             if len(true_pins) > 1:
                 print(f"Read {len(true_pins)} connected dial values, which is invalid")
                 return False
@@ -99,6 +98,22 @@ class PhonePuzzle(Puzzle):
 
         print(f"Input: {read}, expected: {self.solution_code}")
         return read == self.solution_code
+
+    def go_to_state(self, state_name: Literal["init", "run", "win", "loss", "reset"]):
+        if state_name == "run" and self.phone.state and self.phone.state.name == "init":
+            self.phone.go_to_state("idle")
+        if state_name == "reset":
+            self.phone.go_to_state("init")
+        return super().go_to_state(state_name)
+
+    def update(self):
+        old_state: PhoneHandler.PHONE_STATE = getattr(self.phone.state, "name", "idle")
+        old_number = self.phone.dialed_number
+        super().update()
+        self.phone.update()
+        new_state: PhoneHandler.PHONE_STATE = getattr(self.phone.state, "name", "idle")
+        self.update_screen(old_state, new_state, old_number, self.phone.dialed_number)
+        # return super().update()
 
     def update_screen(self, old_state: PhoneHandler.PHONE_STATE = "idle", state: PhoneHandler.PHONE_STATE = "idle", old_num: str = "", num: str = ""):
 
@@ -113,6 +128,9 @@ class PhonePuzzle(Puzzle):
             return
         elif state != old_state:
             # Check for state change because just updating the screen every time causes flickering
+            if state == "init":
+                self.screen.set_css_color("white")
+                self.screen.update("Initialising...")
             if state == "idle":
                 self.screen.set_css_color("white")
                 self.screen.update("Handset Network Code:", self.display_code)
@@ -132,19 +150,9 @@ class PhonePuzzle(Puzzle):
                 self.screen.set_css_color("orange")
                 self.screen.update("Invalid Number")
                 return
-    
-    async def monitor_phone(self):
-        while True:
-            old_state: PhoneHandler.PHONE_STATE = getattr(self.phone.state, "name", "idle")
-            old_number = self.phone.dialed_number
-            self.phone.update()
-            state: PhoneHandler.PHONE_STATE = getattr(self.phone.state, "name", "idle")
-            self.update_screen(old_state, state, old_number, self.phone.dialed_number)
-
-            await asyncio.sleep(0)
 
 
 puzzle = PhonePuzzle()
-puzzle.gen_solution()
-puzzle.run()
+while True:
+    puzzle.update()
 

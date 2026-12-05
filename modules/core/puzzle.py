@@ -4,9 +4,9 @@ import asyncio
 import keypad
 import usb_cdc
 from digitalio import DigitalInOut, Direction, Pull
-from StateMachine import StateMachine, State
+from .StateMachine import StateMachine, State
 try:
-    from typing import Literal, Tuple
+    from typing import Literal, Tuple, Union
     from microcontroller import Pin
     # PUZ_STATE = Literal["init", "run", "win", "loss", "reset"]
     # LED_COLOUR = Literal["OFF", "RED", "GREEN"]
@@ -22,6 +22,7 @@ class Puzzle(StateMachine):
     def __init__(self, name: str, led_pins: Tuple[Pin, Pin] = (board.GP0, board.GP1), submit_button_pin = board.GP2):
         super().__init__()
         self.name = name
+        self.state: Union[State, None] = None
 
         # self.submit_button = submit_button_pin
 
@@ -63,21 +64,21 @@ class Puzzle(StateMachine):
 
     def set_led(self, colour: Literal["OFF", "RED", "GREEN"]):
         """Set the colour of the Submit button LED"""
-        match colour:
-            case "OFF":
-                self.led_green = False
-                self.led_red = False
-            case "GREEN":
-                self.led_green = True
-                self.led_red = False
-            case "RED":
-                self.led_green = False
-                self.led_red = True
+        print(f"Setting LED to {colour}")
+        if colour == "OFF":
+            self.led_green.value = False
+            self.led_red.value = False
+        elif colour == "GREEN":
+            self.led_green.value = True
+            self.led_red.value = False
+        elif colour ==  "RED":
+            self.led_green.value = False
+            self.led_red.value = True
 
     def go_to_state(self, state_name: Literal["init", "run", "win", "loss", "reset"]):
         return super().go_to_state(state_name)
 
-    def update(self):
+    def update(self) -> None:
         self.command = self.read_instruction()
         return super().update()
 
@@ -85,15 +86,18 @@ class Puzzle(StateMachine):
         """If an instruction from the main computer has sent a command, return that command. Otherwise, return None"""
         command = None
         if self.serial and self.serial.in_waiting:
-            command = self.serial.readline()
+            command = self.serial.read(self.serial.in_waiting)
         if command is not None:
             command = command.decode("utf-8")
+            command.replace("\n", "")
+            print(f"Command Read: {command}")
         return command
 
     def write_response(self, message: str):
         """Write to the main computer"""
 
         if self.serial:
+            print(f"Writing to serial: {message}")
             self.serial.write(bytes(message, "utf-8"))
 
 
